@@ -28,5 +28,11 @@ export async function onRequestGet({ request, env, waitUntil }) {
     registryIncomplete = saved.incomplete;
   }
   const results = [...local, ...remote.results].sort((a, b) => String(b.date).localeCompare(String(a.date)));
+  for(const row of results) {
+    if(row.source==='workspace'){
+      const token=String(row.url).match(/\/xac-minh\/([a-f0-9]{32})\/?$/)?.[1];
+      if(token)row.url='/xac-minh-workspace/'+token;
+    }
+  }
   return json({ q, results, registryIncomplete, sources: [{ source: 'fts', label: settings.site.owner, ok: true }, ...remote.status] });
 }
