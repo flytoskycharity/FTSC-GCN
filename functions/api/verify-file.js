@@ -1,3 +1,4 @@
+import {workspaceFileMatch} from '../_lib/workspace-registry.js';
 // Đối chiếu bản scan ảnh giấy ký tay với tệp gốc do quản trị viên tải lên.
 // Chỉ xác nhận khi hai tệp trùng từng byte SHA-256; ảnh chụp lại/scan lại cần đối chiếu thủ công.
 import { initializeDatabase } from '../_lib/db.js';
@@ -20,6 +21,6 @@ export async function onRequestPost({ request, env }) {
   const c = await env.DB.prepare("SELECT code,sig,name,campaign_name,status,doc_kind FROM certificates WHERE doc_hash=? AND doc_type='scan' AND doc_mime LIKE 'image/%'")
     .bind(hash).first();
   const match = c ? { code: c.code, name: c.name, project: c.campaign_name, kind: docKindLabel(c),
-    revoked: c.status === 'revoked', url: verifyPath(c) } : null;
+    revoked: c.status === 'revoked', url: verifyPath(c) } : await workspaceFileMatch(env,hash).catch(()=>null);
   return json({ match });
 }
