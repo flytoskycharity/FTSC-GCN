@@ -25,7 +25,7 @@ export async function canonical(env, token) {
     throw new WorkspaceSourceError(controller.signal.aborted?'source_timeout':'source_unreachable','Không nhận được phản hồi xác minh.');
   } finally {clearTimeout(timer);}
   return {source:'workspace',sourceLabel:'FTS Workspace',type:c.kind,code:c.number,name:c.name,project:c.title,
-    date:c.date,amountText:c.reason,status:c.status==='issued'?'valid':'revoked',url:new URL('/xac-minh/'+token,origin).href,documents:[]};
+    documentHash:c.documentHash||'',date:c.date,amountText:c.reason,status:c.status==='issued'?'valid':'revoked',url:new URL('/xac-minh/'+token,origin).href,documents:[]};
 }
 
 export function indexStatement(env, token, row, replace) {
@@ -50,4 +50,22 @@ export async function searchRegistry(env, q, byName) {
     ORDER BY r.confirmed_at DESC LIMIT 50`).bind(q,key,key+'%','% '+key+'%').all();
   return {results:rows.results.map(x=>JSON.parse(x.record)),
     incomplete:filled.some(x=>x.status==='rejected') || pending.results.length>6};
+}
+
+export async function workspaceFileMatch(env,hash) {
+  const source=(await loadSettings(env)).sources?.workspace;
+  if (!source?.url || source.enabled===false || !env.FEDERATION_KEY) return null;
+  const origin=new URL(source.url);
+  if(origin.protocol!=='https:')return null;
+  const apiOrigin=origin.hostname==='workspace.flytoskycharity.vn'?'https://fts-workspace.pages.dev':origin.origin;
+  const res=await fetch(new URL('/api/public/federation-certificates?sha256='+hash,apiOrigin),{
+    headers:{'x-fts-federation-key':env.FEDERATION_KEY},redirect:'manual',signal:AbortSignal.timeout(8000)
+  });
+  if(!res.ok)throw new Error('Workspace chưa phản hồi.');
+  const {results}=await res.json();
+  if(results?.length!==1)return null;
+  const row=results[0];
+  const token=new URL(row.url).pathname.match(/^\/xac-minh\/([a-f0-9]{32})$/)?.[1];
+  if(!token)return null;
+  return {code:row.code,name:row.name,project:row.project,kind:row.type,revoked:row.status==='revoked',url:'/xac-minh-workspace/'+token};
 }

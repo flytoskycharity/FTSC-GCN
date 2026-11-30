@@ -6,6 +6,8 @@ import { json, readJson, clip } from '../_lib/util.js';
 import { findCert, renderData, logVerify } from '../_lib/verify.js';
 import { searchRemote } from '../_lib/federation.js';
 
+import {canonical} from '../_lib/workspace-registry.js';
+
 const host = u => { try { return new URL(u).host; } catch { return ''; } };
 
 export async function onRequestGet({ request, env }) {
@@ -37,16 +39,15 @@ export async function onRequestGet({ request, env }) {
     return json({ state: hit.status === 'revoked' ? 'revoked' : 'remote-valid', source: 'khuyendoc', label: settings.sources.khuyendoc.label, info: hit, url: hit.url });
   }
   // Giấy của FTS Workspace: dùng trang xác minh công khai sẵn có.
-  if (ws && u.host === ws && /^\/xac-minh\/[a-f0-9]{32}\/?$/.test(u.pathname)) {
-    const token = u.pathname.split('/')[2];
-    try {
-      const r = await fetch(`${u.origin}/api/public/certificate?token=${token}`, { headers: { Accept: 'application/json' } });
-      if (r.status === 404) return json({ state: 'invalid', code: token });
-      const d = await r.json();
-      if (!r.ok) throw new Error();
-      return json({ state: d.status === 'revoked' ? 'revoked' : 'remote-valid', source: 'workspace', label: settings.sources.workspace.label, url: u.href,
-        info: { code: d.number, name: d.name, project: d.title, type: d.kind, date: d.date, amountText: d.reason }, reason: d.revokedReason || '' });
-    } catch { return json({ state: 'remote', source: 'workspace', url: u.href, label: settings.sources.workspace.label }); }
+  if (ws && (u.host===ws || (ws==='workspace.flytoskycharity.vn' && u.host==='fts-workspace.pages.dev') || u.host===new URL(request.url).host && u.pathname.startsWith('/xac-minh-workspace/'))) {
+    const m=u.pathname.match(/^\/(?:xac-minh|xac-minh-workspace)\/([a-f0-9]{32})\/?$/);
+    if(m)try {
+      const info=await canonical(env,m[1]);
+      return json({state:info.status==='revoked'?'revoked':'remote-valid',source:'workspace',
+        label:'FTS Workspace',code:info.code,info,url:'/xac-minh-workspace/'+m[1]});
+    } catch(e) {
+      return json({state:e.code==='source_missing'?'invalid':'workspace-unavailable',source:'workspace'});
+    }
   }
   return json({ state: 'foreign', reason: `Mã QR trỏ tới ${u.host}, không phải hệ thống của Fly To Sky.` });
 }

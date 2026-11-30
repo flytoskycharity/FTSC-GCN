@@ -1,3 +1,4 @@
+import {workspaceFileMatch} from '../_lib/workspace-registry.js';
 // Kiểm tra tệp PDF người dùng tải lên ở thẻ "Kiểm tra giấy": chữ ký số + đối chiếu với tệp gốc đã lưu.
 import { initializeDatabase, loadSettings } from '../_lib/db.js';
 import { limited, sameOrigin } from '../_lib/auth.js';
@@ -18,7 +19,7 @@ export async function onRequestPost({ request, env }) {
   const r = await verifyPdf(buf, settings.cert.signerMatch);
   const hash = await sha256Hex(buf);
   const c = await env.DB.prepare('SELECT code,sig,name,campaign_name,status,doc_kind FROM certificates WHERE doc_hash=?').bind(hash).first();
-  const match = c ? { code: c.code, name: c.name, project: c.campaign_name, kind: docKindLabel(c), revoked: c.status === 'revoked', url: verifyPath(c) } : null;
+  const match = c ? { code: c.code, name: c.name, project: c.campaign_name, kind: docKindLabel(c), revoked: c.status === 'revoked', url: verifyPath(c) } : await workspaceFileMatch(env,hash).catch(()=>null);
   // Có chữ ký nhưng sai, hoặc chữ ký đúng nhưng không phải người ký của Fly To Sky và không phải tệp gốc → ghi nhật ký kèm tệp.
   const suspicious = r.signatures.length && (!r.ok || (!match && r.signerMatch === false));
   if (suspicious) await logVerify(env, request, { kind: 'upload', verdict: r.ok ? 'foreign' : 'invalid', detail: 'PDF ký số: ' + r.summary + (r.signatures[0]?.signer?.name ? ' Người ký: ' + r.signatures[0].signer.name : ''), image: null, file: buf }).catch(() => {});
