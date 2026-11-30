@@ -51,7 +51,7 @@
   const home = !!out.dataset.home, sec = $('#lkSec');
   if (home && sec) new MutationObserver(() => { const had = !sec.hidden; sec.hidden = !out.innerHTML.trim(); if (!had && !sec.hidden) sec.scrollIntoView({ behavior: 'smooth', block: 'start' }); }).observe(out, { childList: true });
   const PER = 12;
-  let all = [], tab = 'all', page = 1, sources = [];
+  let all = [], tab = 'all', page = 1, sources = [], registryIncomplete = false;
 
   const card = r => {
     const initial = (String(r.name).trim().split(/\s+/).pop() || '?').slice(0, 1).toUpperCase();
@@ -65,15 +65,17 @@
   };
 
   function draw() {
+    const partial = registryIncomplete || sources.some(s => s.source==='workspace' && !s.ok);
+    const notice = partial ? '<p role="status">Kết quả từ Workspace có thể chưa đầy đủ. Vui lòng tra lại sau.</p>' : '';
     const groups = [['all', 'Tất cả', all.length], ...sources.map(s => [s.source, s.label, all.filter(r => r.source === s.source).length])].filter(g => g[0] === 'all' || g[2]);
     const list = tab === 'all' ? all : all.filter(r => r.source === tab);
     const pages = Math.max(1, Math.ceil(list.length / PER));
     page = Math.min(page, pages);
     if (!all.length) {
-      out.innerHTML = `<div class="card center"><h3>Không tìm thấy giấy phù hợp</h3><p>Hãy thử số điện thoại khác cách viết, họ tên đầy đủ có dấu hoặc mã giấy chính xác. Giấy mới cấp có thể cần vài phút để cập nhật.</p></div>`;
+      out.innerHTML = `<div class="card center"><h3>${partial ? "Chưa tìm thấy giấy trong các nguồn đã tra được" : "Không tìm thấy giấy phù hợp"}</h3>${notice}<p>Hãy thử số điện thoại khác cách viết, họ tên đầy đủ có dấu hoặc mã giấy chính xác. Giấy mới cấp có thể cần vài phút để cập nhật.</p></div>`;
       return;
     }
-    out.innerHTML = `<div class="lk-sum"><p>Tìm thấy ${all.length} giấy${list.length !== all.length ? ` · đang xem ${list.length}` : ''}</p></div>${groups.length > 2 ? `<div class="lk-tabs" role="tablist">${groups.map(g => `<button type="button" role="tab" data-tab="${esc(g[0])}" class="${g[0] === tab ? 'on' : ''}" aria-selected="${g[0] === tab}">${esc(g[1])} (${g[2]})</button>`).join('')}</div>` : ''}<div class="lk-list">${list.slice((page - 1) * PER, page * PER).map(card).join('')}</div>${pages > 1 ? `<nav class="pager" aria-label="Trang kết quả">${Array.from({ length: pages }, (_, i) => `<button type="button" data-page="${i + 1}" class="${i + 1 === page ? 'on' : ''}">${i + 1}</button>`).join('')}</nav>` : ''}`;
+    out.innerHTML = `<div class="lk-sum">${notice}<p>Tìm thấy ${all.length} giấy${list.length !== all.length ? ` · đang xem ${list.length}` : ''}</p></div>${groups.length > 2 ? `<div class="lk-tabs" role="tablist">${groups.map(g => `<button type="button" role="tab" data-tab="${esc(g[0])}" class="${g[0] === tab ? 'on' : ''}" aria-selected="${g[0] === tab}">${esc(g[1])} (${g[2]})</button>`).join('')}</div>` : ''}<div class="lk-list">${list.slice((page - 1) * PER, page * PER).map(card).join('')}</div>${pages > 1 ? `<nav class="pager" aria-label="Trang kết quả">${Array.from({ length: pages }, (_, i) => `<button type="button" data-page="${i + 1}" class="${i + 1 === page ? 'on' : ''}">${i + 1}</button>`).join('')}</nav>` : ''}`;
   }
   out.addEventListener('click', e => {
     const t = e.target.closest('[data-tab]'), p = e.target.closest('[data-page]');
@@ -87,7 +89,7 @@
       const r = await fetch('/api/lookup?q=' + encodeURIComponent(q), { headers: { Accept: 'application/json' } });
       const d = await r.json();
       if (!r.ok) throw new Error(d.error || 'Không tra cứu được');
-      all = d.results || []; sources = d.sources || []; tab = 'all'; page = 1; draw();
+      all = d.results || []; sources = d.sources || []; registryIncomplete = !!d.registryIncomplete; tab = 'all'; page = 1; draw();
     } catch (e) {
       out.innerHTML = `<p class="alert">${esc(e.message === 'Failed to fetch' ? 'Không kết nối được máy chủ. Vui lòng kiểm tra mạng và thử lại.' : e.message)}</p>`;
     }
