@@ -1,3 +1,4 @@
+import {nameKey} from './util.js';
 import {loadSettings} from './db.js';
 
 export class WorkspaceSourceError extends Error {
@@ -25,4 +26,28 @@ export async function canonical(env, token) {
   } finally {clearTimeout(timer);}
   return {source:'workspace',sourceLabel:'FTS Workspace',type:c.kind,code:c.number,name:c.name,project:c.title,
     date:c.date,amountText:c.reason,status:c.status==='issued'?'valid':'revoked',url:new URL('/xac-minh/'+token,origin).href,documents:[]};
+}
+
+export function indexStatement(env, token, row, replace) {
+  const conflict = replace ? 'DO UPDATE SET name_key=excluded.name_key,record=excluded.record' : 'DO NOTHING';
+  return env.DB.prepare('INSERT INTO workspace_lookup(token,name_key,record) VALUES(?,?,?) ON CONFLICT(token) '+conflict)
+    .bind(token,nameKey(row.name),JSON.stringify(row));
+}
+
+export async function searchRegistry(env, q, byName) {
+  // Older confirmations stored only a token and certificate number. Index a bounded batch per search.
+  const pending = await env.DB.prepare(`SELECT r.token FROM workspace_registry r
+    LEFT JOIN workspace_lookup i ON i.token=r.token WHERE i.token IS NULL
+    ORDER BY (r.code=? ) DESC, random() LIMIT 7`).bind(q).all();
+  const filled = await Promise.allSettled(pending.results.slice(0,6).map(async ({token}) => {
+    const row = await canonical(env,token);
+    await indexStatement(env,token,row,false).run();
+  }));
+  const key = byName ? nameKey(q) : '';
+  const rows = await env.DB.prepare(`SELECT i.record FROM workspace_lookup i
+    JOIN workspace_registry r ON r.token=i.token WHERE r.code=? OR
+    (?<>'' AND (i.name_key LIKE ? OR i.name_key LIKE ?))
+    ORDER BY r.confirmed_at DESC LIMIT 50`).bind(q,key,key+'%','% '+key+'%').all();
+  return {results:rows.results.map(x=>JSON.parse(x.record)),
+    incomplete:filled.some(x=>x.status==='rejected') || pending.results.length>6};
 }
