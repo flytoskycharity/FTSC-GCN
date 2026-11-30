@@ -192,7 +192,7 @@
     return await createImageBitmap(blob);
   }
   const dims = e => ({ w: e.naturalWidth || e.width, h: e.naturalHeight || e.height });
-  const hitList = hits => `<div class="ck-hits">${hits.map((r, i) => `<div class="ck-hit"><div><b>${esc(r.name)}</b> · ${esc(r.type)}${r.status === 'revoked' ? ' · <span class="err">đã thu hồi</span>' : ''}<br><span class="muted">${esc([r.project, dmy(r.date), r.code && 'Mã ' + r.code, r.source !== 'fts' && r.sourceLabel].filter(Boolean).join(' · '))}</span></div>${r.file ? `<button type="button" class="btn btn-primary btn-sm" data-hit="${i}">So với ảnh của tôi</button>` : `<a class="btn btn-ghost btn-sm" href="${esc(r.url)}"${r.source !== 'fts' ? ' target="_blank" rel="noopener"' : ''}>Mở trang xác thực</a>`}</div>`).join('')}</div>`;
+  const hitList = hits => `<div class="ck-hits">${hits.map((r, i) => `<div class="ck-hit"><div><b>${esc(r.name)}</b> · ${esc(r.type)}${r.status === 'revoked' ? ' · <span class="err">đã thu hồi</span>' : ''}<br><span class="muted">${esc([r.project, dmy(r.date), r.code && 'Mã ' + r.code, r.source !== 'fts' && r.sourceLabel].filter(Boolean).join(' · '))}</span></div>${(r.file || r.source==='workspace') ? `<button type="button" class="btn btn-primary btn-sm" data-hit="${i}">So với ảnh của tôi</button>` : `<a class="btn btn-ghost btn-sm" href="${esc(r.url)}"${r.source !== 'fts' ? ' target="_blank" rel="noopener"' : ''}>Mở trang xác thực</a>`}</div>`).join('')}</div>`;
   const SV = {
     match: ['valid', '✓', 'Khớp với bản gốc đã lưu', 'Ảnh chụp trùng với bản gốc Fly To Sky đã lưu, không thấy chỗ nào bị sửa. Hãy kiểm tra thêm người cầm giấy có đúng là người có tên trên giấy.'],
     mismatch: ['invalid', '!', 'Có chỗ khác với bản gốc', 'Vùng tô đỏ trên ảnh khác với bản gốc đã lưu: giấy có thể đã bị sửa hoặc làm giả. Nếu mã in trên tờ giấy khác mã của bản gốc dưới đây thì có thể đang so nhầm giấy: hãy nhập đúng mã ở ô trên.'],
@@ -212,6 +212,7 @@
         const j = await (await fetch('/api/lookup?q=' + encodeURIComponent(q))).json();
         if (j.error) { box.innerHTML = `<p class="err">${esc(j.error)}</p>`; return; }
         hits = j.results || [];
+        if (!hits.length && (j.registryIncomplete || j.sources?.some(s=>s.source==='workspace'&&!s.ok))){box.textContent='Kết quả Workspace chưa đầy đủ. Vui lòng thử lại tại Certificate.';return;}
         if (!hits.length) { box.innerHTML = `<p class="err">Không tìm thấy giấy nào với “${esc(q)}”. Hãy kiểm tra lại mã hoặc họ tên in trên giấy. Nếu thông tin đúng mà vẫn không có, giấy có thể không do Fly To Sky cấp.</p>`; noQrLog(); return; }
         box.innerHTML = hitList(hits);
       } catch { box.innerHTML = '<p class="err">Không tìm được lúc này. Vui lòng thử lại.</p>'; }
@@ -232,7 +233,21 @@
     if (!hits.length) noQrLog();
   }
 
+  function workspacePanel(box,t,r,qr,exact=false) {
+    const fields=[['Mã giấy',r.code],['Người nhận',r.name],['Hoạt động / mẫu giấy',r.project],['Ngày cấp',dmy(r.date)],['Ghi nhận',r.amountText]];
+    box.innerHTML=`<div class="ver ver-${r.status==='revoked'?'revoked':exact?'valid':'unsigned'}"><h2>${r.status==='revoked'?'Giấy đã thu hồi':exact?'Đúng tệp gốc đã phát hành':qr?'Mã QR hợp lệ':'Thông tin giấy đã tra được'}</h2>${exact?'':'<p>Đối chiếu ảnh bạn tải lên với thông tin bên dưới. '+(qr?'Mã QR xác nhận hồ sơ cấp giấy.':'Hãy kiểm tra mã giấy và tên người nhận.')+' Ảnh chụp cần được đối chiếu nội dung.</p>'}<dl class="profile">${fields.filter(x=>x[1]).map(([k,v])=>`<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl><figure></figure></div>`;
+    if(!exact && t.src){const c=canvasOf(t.W,t.H,g=>g.drawImage(t.src,0,0,t.W,t.H));c.style.maxWidth='100%';c.style.height='auto';box.querySelector('figure').append(c);}
+  }
+
   async function compareWith(t, r, box) {
+    if(r.source==='workspace'){
+      try{
+        const check=await (await fetch('/api/verify?qr='+encodeURIComponent(new URL(r.url,location.origin).href))).json();
+        if(check.info){workspacePanel(box,t,check.info,false);return;}
+        box.textContent=check.state==='invalid'?'Không tìm thấy giấy.':'Chưa xác nhận được trạng thái giấy. Vui lòng thử lại.';
+      }catch{box.textContent='Tạm thời chưa kiểm tra được giấy.';}
+      return;
+    }
     // Tệp gốc của mã này đang gắn chung cho giấy khác (thường do dán nhầm link khi nhập liệu): so ảnh sẽ so nhầm giấy, nên dừng và báo.
     if (r.fileShared?.length) {
       box.innerHTML = `<div class="ver ver-unsigned ck-res"><div class="ver-top"><div class="ver-ic">?</div><div><h1>Chưa so được: bản gốc trên hệ thống đang bị gắn nhầm tệp</h1><p>Giấy mã <code>${esc(r.code)}</code> cấp cho <b>${esc(r.name)}</b>${r.project ? ' – ' + esc(r.project) : ''} có trên hệ thống, nhưng tệp bản gốc lưu kèm đang dùng chung với giấy mã ${r.fileShared.map(c => '<code>' + esc(c) + '</code>').join(', ')}. Vì vậy chưa thể so ảnh của bạn với đúng bản gốc. Fly To Sky đã được báo để sửa; bạn có thể xem thông tin giấy ở trang xác thực.</p></div></div><p><a class="btn btn-primary btn-sm" href="${esc(r.url)}">Mở trang xác thực</a></p>${logged}</div>`;
@@ -299,6 +314,14 @@
       }
       const j = await (await fetch('/api/verify?qr=' + encodeURIComponent(t.data))).json();
       if (j.error) throw new Error(j.error);
+      if(j.state==='workspace-unavailable'){out.textContent='Tạm thời chưa xác nhận được giấy từ Workspace. Vui lòng thử lại tại đây.';return;}
+      if(j.source==='workspace' && j.info){
+        const bytes=await f.arrayBuffer(),digest=await crypto.subtle.digest('SHA-256',bytes);
+        const hex=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
+        workspacePanel(out,t,j.info,true,j.info.documentHash===hex);
+        if(isPdf)await addPdf();
+        return;
+      }
       if (['invalid', 'revoked', 'foreign'].includes(j.state)) {
         out.innerHTML = `<div class="ver ver-${V[j.state][0]}">${head(j.state, j.reason)}${j.code ? `<p>Mã trên QR: <code>${esc(j.code)}</code></p>` : ''}${logged}</div>`;
         report(t, j.state, { code: j.code || '', detail: j.reason || '' });
