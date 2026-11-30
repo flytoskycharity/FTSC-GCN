@@ -29,9 +29,11 @@ async function ask(src, q, key, http) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 5000);
   try {
-    const r = await fetch(src.base + PATHS[src.key] + '?q=' + encodeURIComponent(q), {
+    const endpoint = src.key === 'workspace' && new URL(src.base).origin === 'https://workspace.flytoskycharity.vn'
+      ? 'https://fts-workspace.pages.dev' : src.base;
+    const r = await fetch(endpoint + PATHS[src.key] + '?q=' + encodeURIComponent(q), {
       headers: { Accept: 'application/json', 'x-fts-federation-key': key, 'User-Agent': 'FTS-Certificates-Portal' },
-      signal: ctrl.signal,
+      signal: ctrl.signal, redirect: 'manual',
     });
     if (!r.ok) throw new Error('HTTP ' + r.status);
     const data = await r.json();
