@@ -321,11 +321,37 @@
     await loadCerts();
     if (arg && arg.startsWith('new') && canEdit()) issueForm(arg.slice(3));
   }
+  let certRequest = 0;
   async function loadCerts() {
+    const seq = ++certRequest;
     const p = new URLSearchParams(Object.entries(certState).filter(([, v]) => v !== '' && v !== undefined));
     const d = await api('/api/admin/certificates?' + p);
     const box = $('#glist');
-    box.innerHTML = `<div class="tbl"><table><thead><tr><th>Mã giấy</th><th>Họ tên</th><th>Dự án</th><th>Ghi nhận</th><th>Ngày cấp</th><th>Nguồn</th><th></th></tr></thead><tbody>${d.items.map(c => `<tr><td><a href="${esc(c.url)}" target="_blank"><code>${esc(c.code)}</code></a>${c.status === 'revoked' ? '<br><span class="tag bad">Đã thu hồi</span>' : ''}</td><td><b>${esc(c.name)}</b><span class="sub">${esc(c.org)}${c.phone ? ' · ' + esc(c.phone) : ''}</span></td><td>${esc(c.campaign_name)}</td><td>${c.amount ? vnd(c.amount) : esc(c.amount_text || '—')}</td><td>${dmy(c.issued_date)}</td><td><span class="tag mute">${esc(SRC[c.source] || c.source)}</span>${c.doc_file ? `<br><span class="tag ${c.doc_type === 'digital' ? 'ok' : ''}">${c.doc_type === 'digital' ? 'PDF ký số' : 'Scan ký tay'}</span>` : ''}${c.file_url ? `<br><a href="${esc(c.file_url)}" target="_blank" class="sub">Bản gốc ↗</a>` : ''}</td><td class="acts">${canEdit() ? `<button class="btn sm ghost" data-g="${c.id}">Sửa</button> ${c.status === 'revoked' ? `<button class="btn sm ghost" data-restore="${c.id}">Khôi phục</button>` : `<button class="btn sm danger" data-revoke="${c.id}">Thu hồi</button>`}` : ''}${isSuper() ? ` <button class="btn sm danger" data-delg="${c.id}">Xóa</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="7" class="empty">Không có giấy phù hợp.</td></tr>'}</tbody></table></div><div class="pager"><span>${d.total} giấy · trang ${d.page}/${d.pages}</span><button class="btn sm ghost" id="pv" ${d.page <= 1 ? 'disabled' : ''}>‹ Trước</button><button class="btn sm ghost" id="nx" ${d.page >= d.pages ? 'disabled' : ''}>Sau ›</button></div>`;
+    if (!box || seq !== certRequest) return;
+    box.innerHTML = `<div class="row" id="selectionBar" hidden><strong id="selectedCount" aria-live="polite"></strong><button class="btn sm ghost" id="copyLinks">Sao chép liên kết</button><button class="btn sm ghost" id="clearSelection">Bỏ chọn</button></div><div class="tbl"><table><thead><tr><th><input type="checkbox" id="selectPage" aria-label="Chọn tất cả giấy trên trang này" ${d.items.length ? '' : 'disabled'}></th><th>Mã giấy</th><th>Họ tên</th><th>Dự án</th><th>Ghi nhận</th><th>Ngày cấp</th><th>Nguồn</th><th></th></tr></thead><tbody>${d.items.map(c => `<tr><td><input type="checkbox" data-select="${c.id}" aria-label="Chọn giấy ${esc(c.code)}"></td><td><a href="${esc(c.url)}" target="_blank"><code>${esc(c.code)}</code></a>${c.status === 'revoked' ? '<br><span class="tag bad">Đã thu hồi</span>' : ''}</td><td><b>${esc(c.name)}</b><span class="sub">${esc(c.org)}${c.phone ? ' · ' + esc(c.phone) : ''}</span></td><td>${esc(c.campaign_name)}</td><td>${c.amount ? vnd(c.amount) : esc(c.amount_text || '—')}</td><td>${dmy(c.issued_date)}</td><td><span class="tag mute">${esc(SRC[c.source] || c.source)}</span>${c.doc_file ? `<br><span class="tag ${c.doc_type === 'digital' ? 'ok' : ''}">${c.doc_type === 'digital' ? 'PDF ký số' : 'Scan ký tay'}</span>` : ''}${c.file_url ? `<br><a href="${esc(c.file_url)}" target="_blank" class="sub">Bản gốc ↗</a>` : ''}</td><td class="acts">${canEdit() ? `<button class="btn sm ghost" data-g="${c.id}">Sửa</button> ${c.status === 'revoked' ? `<button class="btn sm ghost" data-restore="${c.id}">Khôi phục</button>` : `<button class="btn sm danger" data-revoke="${c.id}">Thu hồi</button>`}` : ''}${isSuper() ? ` <button class="btn sm danger" data-delg="${c.id}">Xóa</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="8" class="empty">Không có giấy phù hợp.</td></tr>'}</tbody></table></div><div class="pager"><span>${d.total} giấy · trang ${d.page}/${d.pages}</span><button class="btn sm ghost" id="pv" ${d.page <= 1 ? 'disabled' : ''}>‹ Trước</button><button class="btn sm ghost" id="nx" ${d.page >= d.pages ? 'disabled' : ''}>Sau ›</button></div>`;
+    const boxes = $$('[data-select]', box);
+    const selected = () => d.items.filter((_, i) => boxes[i].checked);
+    const pageCheck = $('#selectPage', box);
+    function syncSelection() {
+      const count = selected().length;
+      $('#selectionBar', box).hidden = !count;
+      $('#selectedCount', box).textContent = 'Đã chọn ' + count + ' giấy';
+      pageCheck.checked = count > 0 && count === boxes.length;
+      pageCheck.indeterminate = count > 0 && count < boxes.length;
+    }
+    function selectPage(value) {
+      boxes.forEach(input => { input.checked = value; });
+      syncSelection();
+    }
+    pageCheck.onchange = () => selectPage(pageCheck.checked);
+    boxes.forEach(input => { input.onchange = syncSelection; });
+    $('#clearSelection', box).onclick = () => selectPage(false);
+    $('#copyLinks', box).onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(selected().map(c => new URL(c.url, location.origin).href).join('\n'));
+        toast('Đã sao chép liên kết các giấy đã chọn');
+      } catch (e) { fail(e); }
+    };
     $('#pv').onclick = () => { certState.page--; loadCerts(); };
     $('#nx').onclick = () => { certState.page++; loadCerts(); };
     $$('[data-g]', box).forEach(b => b.onclick = () => editCert(d.items.find(c => c.id == b.dataset.g)));
