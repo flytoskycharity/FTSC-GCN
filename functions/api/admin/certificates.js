@@ -20,8 +20,8 @@ export const onRequest = adminApi('edit', async ({ request, env, me }) => {
     for (const k of ['source', 'status']) { const v = u.searchParams.get(k); if (v) { where.push(k + '=?'); args.push(v); } }
     const w = where.length ? ' WHERE ' + where.join(' AND ') : '';
     const total = (await env.DB.prepare('SELECT COUNT(*) n FROM certificates' + w).bind(...args).first()).n;
-    const { results } = await env.DB.prepare('SELECT * FROM certificates' + w + ' ORDER BY id DESC LIMIT ? OFFSET ?').bind(...args, PAGE, (page - 1) * PAGE).all();
-    return json({ items: (results || []).map(c => ({ ...c, url: verifyPath(c) })), total, page, pages: Math.max(1, Math.ceil(total / PAGE)) });
+    const { results } = await env.DB.prepare("SELECT certificates.*, (SELECT email FROM donations WHERE id=certificates.donation_id) AS recipient_email FROM certificates" + w + ' ORDER BY id DESC LIMIT ? OFFSET ?').bind(...args, PAGE, (page - 1) * PAGE).all();
+    return json({ items: (results || []).map(c => ({ ...c, url: verifyPath(c) })), mailReady: Boolean(env.RESEND_API_KEY && env.CERT_EMAIL_FROM), total, page, pages: Math.max(1, Math.ceil(total / PAGE)) });
   }
   const b = await readJson(request) || {};
   const settings = await loadSettings(env);

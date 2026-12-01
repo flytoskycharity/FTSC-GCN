@@ -49,7 +49,7 @@
       $('.modal-body input, .modal-body select, .modal-body textarea', m)?.focus();
       return $('.modal-body', m);
     },
-    close() { $('#modal').hidden = true; $('.modal-body', $('#modal')).innerHTML = ''; },
+    close() { if ($('.modal-body').dataset.sending) return; $('#modal').hidden = true; $('.modal-body', $('#modal')).innerHTML = ''; },
   };
   $('.modal-x').addEventListener('click', modal.close);
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#modal').hidden) modal.close(); });
@@ -328,7 +328,7 @@
     const d = await api('/api/admin/certificates?' + p);
     const box = $('#glist');
     if (!box || seq !== certRequest) return;
-    box.innerHTML = `<div class="row" id="selectionBar" hidden><strong id="selectedCount" aria-live="polite"></strong><button class="btn sm ghost" id="copyLinks">Sao chép liên kết</button><button class="btn sm ghost" id="clearSelection">Bỏ chọn</button></div><div class="tbl"><table><thead><tr><th><input type="checkbox" id="selectPage" aria-label="Chọn tất cả giấy trên trang này" ${d.items.length ? '' : 'disabled'}></th><th>Mã giấy</th><th>Họ tên</th><th>Dự án</th><th>Ghi nhận</th><th>Ngày cấp</th><th>Nguồn</th><th></th></tr></thead><tbody>${d.items.map(c => `<tr><td><input type="checkbox" data-select="${c.id}" aria-label="Chọn giấy ${esc(c.code)}"></td><td><a href="${esc(c.url)}" target="_blank"><code>${esc(c.code)}</code></a>${c.status === 'revoked' ? '<br><span class="tag bad">Đã thu hồi</span>' : ''}</td><td><b>${esc(c.name)}</b><span class="sub">${esc(c.org)}${c.phone ? ' · ' + esc(c.phone) : ''}</span></td><td>${esc(c.campaign_name)}</td><td>${c.amount ? vnd(c.amount) : esc(c.amount_text || '—')}</td><td>${dmy(c.issued_date)}</td><td><span class="tag mute">${esc(SRC[c.source] || c.source)}</span>${c.doc_file ? `<br><span class="tag ${c.doc_type === 'digital' ? 'ok' : ''}">${c.doc_type === 'digital' ? 'PDF ký số' : 'Scan ký tay'}</span>` : ''}${c.file_url ? `<br><a href="${esc(c.file_url)}" target="_blank" class="sub">Bản gốc ↗</a>` : ''}</td><td class="acts">${canEdit() ? `<button class="btn sm ghost" data-g="${c.id}">Sửa</button> ${c.status === 'revoked' ? `<button class="btn sm ghost" data-restore="${c.id}">Khôi phục</button>` : `<button class="btn sm danger" data-revoke="${c.id}">Thu hồi</button>`}` : ''}${isSuper() ? ` <button class="btn sm danger" data-delg="${c.id}">Xóa</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="8" class="empty">Không có giấy phù hợp.</td></tr>'}</tbody></table></div><div class="pager"><span>${d.total} giấy · trang ${d.page}/${d.pages}</span><button class="btn sm ghost" id="pv" ${d.page <= 1 ? 'disabled' : ''}>‹ Trước</button><button class="btn sm ghost" id="nx" ${d.page >= d.pages ? 'disabled' : ''}>Sau ›</button></div>`;
+    box.innerHTML = `<div class="row" id="selectionBar" hidden><strong id="selectedCount" aria-live="polite"></strong>${canEdit() ? '<button class="btn sm accent" id="mailSelected">Gửi email</button>' : ''}<button class="btn sm ghost" id="copyLinks">Sao chép liên kết</button><button class="btn sm ghost" id="clearSelection">Bỏ chọn</button></div><div class="tbl"><table><thead><tr><th><input type="checkbox" id="selectPage" aria-label="Chọn tất cả giấy trên trang này" ${d.items.length ? '' : 'disabled'}></th><th>Mã giấy</th><th>Họ tên</th><th>Dự án</th><th>Ghi nhận</th><th>Ngày cấp</th><th>Nguồn</th><th></th></tr></thead><tbody>${d.items.map(c => `<tr><td><input type="checkbox" data-select="${c.id}" aria-label="Chọn giấy ${esc(c.code)}"></td><td><a href="${esc(c.url)}" target="_blank"><code>${esc(c.code)}</code></a>${c.status === 'revoked' ? '<br><span class="tag bad">Đã thu hồi</span>' : ''}</td><td><b>${esc(c.name)}</b><span class="sub">${esc(c.org)}${c.phone ? ' · ' + esc(c.phone) : ''}</span></td><td>${esc(c.campaign_name)}</td><td>${c.amount ? vnd(c.amount) : esc(c.amount_text || '—')}</td><td>${dmy(c.issued_date)}</td><td><span class="tag mute">${esc(SRC[c.source] || c.source)}</span>${c.doc_file ? `<br><span class="tag ${c.doc_type === 'digital' ? 'ok' : ''}">${c.doc_type === 'digital' ? 'PDF ký số' : 'Scan ký tay'}</span>` : ''}${c.file_url ? `<br><a href="${esc(c.file_url)}" target="_blank" class="sub">Bản gốc ↗</a>` : ''}</td><td class="acts">${canEdit() ? `<button class="btn sm ghost" data-g="${c.id}">Sửa</button> ${c.status === 'valid' ? `<button class="btn sm ghost" data-mail="${c.id}">Gửi email</button>` : ''} ${c.status === 'revoked' ? `<button class="btn sm ghost" data-restore="${c.id}">Khôi phục</button>` : `<button class="btn sm danger" data-revoke="${c.id}">Thu hồi</button>`}` : ''}${isSuper() ? ` <button class="btn sm danger" data-delg="${c.id}">Xóa</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="8" class="empty">Không có giấy phù hợp.</td></tr>'}</tbody></table></div><div class="pager"><span>${d.total} giấy · trang ${d.page}/${d.pages}</span><button class="btn sm ghost" id="pv" ${d.page <= 1 ? 'disabled' : ''}>‹ Trước</button><button class="btn sm ghost" id="nx" ${d.page >= d.pages ? 'disabled' : ''}>Sau ›</button></div>`;
     const boxes = $$('[data-select]', box);
     const selected = () => d.items.filter((_, i) => boxes[i].checked);
     const pageCheck = $('#selectPage', box);
@@ -336,6 +336,7 @@
       const count = selected().length;
       $('#selectionBar', box).hidden = !count;
       $('#selectedCount', box).textContent = 'Đã chọn ' + count + ' giấy';
+      if ($('#mailSelected', box)) $('#mailSelected', box).disabled = !count || selected().some(c => c.status !== 'valid');
       pageCheck.checked = count > 0 && count === boxes.length;
       pageCheck.indeterminate = count > 0 && count < boxes.length;
     }
@@ -345,6 +346,10 @@
     }
     pageCheck.onchange = () => selectPage(pageCheck.checked);
     boxes.forEach(input => { input.onchange = syncSelection; });
+    $('#mailSelected', box)?.addEventListener('click', () => composeCertEmail(selected(), d.mailReady).catch(fail));
+    $$('[data-mail]', box).forEach(button => {
+      button.onclick = () => composeCertEmail([d.items.find(c => c.id == button.dataset.mail)], d.mailReady).catch(fail);
+    });
     $('#clearSelection', box).onclick = () => selectPage(false);
     $('#copyLinks', box).onclick = async () => {
       try {
@@ -358,6 +363,64 @@
     $$('[data-revoke]', box).forEach(b => b.onclick = async () => { const reason = prompt('Lý do thu hồi (hiển thị trên trang xác thực):'); if (!reason) return; try { await api('/api/admin/certificates', { action: 'revoke', id: b.dataset.revoke, reason }); toast('Đã thu hồi'); loadCerts(); } catch (x) { fail(x); } });
     $$('[data-delg]', box).forEach(b => b.onclick = async () => { const c = d.items.find(x => x.id == b.dataset.delg); if (!confirm(`Xóa hẳn giấy ${c.code} của ${c.name}?\n\nMã này sẽ báo "không xác thực được". Nếu giấy cấp đúng nhưng không còn hiệu lực, nên Thu hồi thay vì xóa.`)) return; try { await api('/api/admin/certificates', { action: 'delete', id: c.id }); toast('Đã xóa giấy'); loadCerts(); } catch (x) { fail(x); } });
     $$('[data-restore]', box).forEach(b => b.onclick = async () => { try { await api('/api/admin/certificates', { action: 'restore', id: b.dataset.restore }); toast('Đã khôi phục'); loadCerts(); } catch (x) { fail(x); } });
+  }
+  async function composeCertEmail(items, ready) {
+    const { defaultSubject, defaultMessage, renderEmail } = await import('/admin/certificate-email.mjs');
+    const drafts = items.map(cert => ({ cert, token: crypto.randomUUID(), sent: false }));
+    const m = modal.open(`<h2>Gửi giấy chứng nhận qua email</h2><form id="mailForm">
+      <fieldset style="border:0;padding:0;margin:0"><legend>Người nhận</legend>
+      ${items.map((c, i) => `<div class="fg">${field('to' + i, c.name + ' · ' + c.code, c.recipient_email || '', { type: 'email', required: true, max: 254 })}<span data-result="${i}" role="status"></span></div>`).join('')}
+      ${field('subject', 'Tiêu đề', defaultSubject, { required: true, max: 180 })}
+      ${field('message', 'Lời nhắn', defaultMessage, { type: 'textarea', required: true, max: 3000 })}
+      ${field('sample', 'Xem trước thư của', '0', { options: items.map((c, i) => [i, c.name + ' · ' + c.code]) })}
+      <iframe title="Xem trước email" sandbox="" style="width:100%;height:410px;border:1px solid #dbe4f1;border-radius:12px"></iframe>
+      </fieldset><p class="hint" id="mailStatus" role="status"></p><button class="btn accent" type="submit">Gửi ${items.length} email</button></form>`, true);
+    const form = $('#mailForm', m), inputs = form.elements, send = $('button[type=submit]', form);
+    const status = $('#mailStatus', form);
+    function preview() {
+      $('iframe', form).srcdoc = renderEmail(items[Number(inputs.sample.value)], inputs.subject.value, inputs.message.value).html;
+    }
+    form.oninput = preview;
+    inputs.sample.onchange = preview;
+    preview();
+    if (!ready) {
+      status.textContent = 'Có thể xem trước thư. Để gửi, cần cấu hình RESEND_API_KEY và CERT_EMAIL_FROM trên Cloudflare Pages.';
+      send.disabled = true;
+    }
+    form.onsubmit = async e => {
+      e.preventDefault();
+      if (send.disabled || !ready) return;
+      const subject = inputs.subject.value.trim(), message = inputs.message.value.trim();
+      if (!subject || !message) return toast('Vui lòng nhập tiêu đề và lời nhắn.', true);
+      send.disabled = true;
+      const group = $('fieldset', form);
+      group.disabled = true;
+      m.dataset.sending = '1';
+      try {
+        for (const [i, draft] of drafts.entries()) {
+          if (draft.sent) continue;
+          const recipient = inputs['to' + i], to = recipient.value.trim();
+          const payload = JSON.stringify([to, subject, message]);
+          if (draft.payload !== payload) draft.token = crypto.randomUUID();
+          draft.payload = payload;
+          const result = $(`[data-result="${i}"]`, form);
+          result.textContent = 'Đang gửi…';
+          try {
+            await api('/api/admin/certificate-email', { id: draft.cert.id, to, subject, message, token: draft.token });
+            draft.sent = true;
+            recipient.disabled = true;
+            result.textContent = 'Đã gửi đến dịch vụ email';
+          } catch (err) { result.textContent = err.message; }
+        }
+      } finally {
+        delete m.dataset.sending;
+        group.disabled = false;
+        const remaining = drafts.filter(d => !d.sent).length;
+        status.textContent = 'Dịch vụ đã tiếp nhận ' + (drafts.length - remaining) + '/' + drafts.length + ' thư.';
+        send.textContent = remaining ? 'Gửi lại ' + remaining + ' thư còn lại' : 'Đã gửi';
+        send.disabled = !remaining;
+      }
+    };
   }
   function tplOptions(campId, gift = 'money', current = null) {
     const linked = campaigns.find(c => c.id == campId)?.ext_ref?.startsWith('khuyendoc:');
