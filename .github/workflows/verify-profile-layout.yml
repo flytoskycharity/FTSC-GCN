@@ -1,0 +1,28 @@
+name: Verify profile layout
+on: push
+jobs:
+  layout:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Measure card bounds in Chrome
+        run: |
+          cp public/assets/site.css /tmp/profile.css
+          cat >/tmp/profile.html <<'HTML'
+          <!doctype html><meta charset="utf-8"><link rel="stylesheet" href="profile.css">
+          <section class="cv" style="max-width:1160px;margin:auto"><div></div><article class="ver"><dl class="profile">
+          <div><dt>Số GCN</dt><dd>FTS2026-137808140356761</dd></div>
+          <div><dt>Mã xác thực</dt><dd><code>917c53e5a1d44b59a4ef54b0604ed5e9</code></dd></div>
+          <div><dt>Họ tên</dt><dd>Đinh Lê Hoàng Khang<br>Tình nguyện viên Nhóm từ thiện Fly To Sky Chi nhánh Thành phố Hồ Chí Minh</dd></div>
+          </dl></article></section><script>
+          onload=()=>{const card=document.querySelector('article'),right=card.getBoundingClientRect().right-parseFloat(getComputedStyle(card).paddingRight);
+          const values=[...card.querySelectorAll('dl,dl *')];
+          const fits=values.every(el=>el.getBoundingClientRect().right<=right+1 && el.scrollWidth<=el.clientWidth+1);
+          document.title=fits?'PASS':'OVERFLOW';};
+          </script>
+          HTML
+          for width in 320 375 640 768 1081 1280 1440; do
+            google-chrome --headless --disable-gpu --no-sandbox --window-size=$width,900 --dump-dom file:///tmp/profile.html > /tmp/result.html
+            grep -q '<title>PASS</title>' /tmp/result.html || { cat /tmp/result.html; exit 1; }
+            echo "PASS $width"
+          done
