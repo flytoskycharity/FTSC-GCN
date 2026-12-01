@@ -233,20 +233,21 @@
     if (!hits.length) noQrLog();
   }
 
-  function workspacePanel(box,t,r,qr,exact=false) {
-    const fields=[['Mã giấy',r.code],['Người nhận',r.name],['Hoạt động / mẫu giấy',r.project],['Ngày cấp',dmy(r.date)],['Ghi nhận',r.amountText]];
-    box.innerHTML=`<div class="ver ver-${r.status==='revoked'?'revoked':exact?'valid':'unsigned'}"><h2>${r.status==='revoked'?'Giấy đã thu hồi':exact?'Đúng tệp gốc đã phát hành':qr?'Mã QR hợp lệ':'Thông tin giấy đã tra được'}</h2>${exact?'':'<p>Đối chiếu ảnh bạn tải lên với thông tin bên dưới. '+(qr?'Mã QR xác nhận hồ sơ cấp giấy.':'Hãy kiểm tra mã giấy và tên người nhận.')+' Ảnh chụp cần được đối chiếu nội dung.</p>'}<dl class="profile">${fields.filter(x=>x[1]).map(([k,v])=>`<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl><figure></figure></div>`;
-    if(!exact && t.src){const c=canvasOf(t.W,t.H,g=>g.drawImage(t.src,0,0,t.W,t.H));c.style.maxWidth='100%';c.style.height='auto';box.querySelector('figure').append(c);}
+  function workspaceMatch(box,r){
+    const fields=[['Mã giấy',r.code],['Họ tên',r.name],['Chức vụ, đơn vị',r.org],['Số quyết định',r.decision],['Ghi nhận',r.amountText],['Hoạt động',r.project],['Ngày cấp',dmy(r.date)]];
+    const url=esc(r.file.url),original=r.file.mime==='application/pdf'?`<iframe title="Bản PDF gốc" src="${url}"></iframe>`:`<img src="${url}" alt="Giấy gốc trên hệ thống" style="width:100%">`;
+    box.innerHTML=`<div class="ck-card"><div class="ck-imgs"><figure>${original}<figcaption>Giấy gốc trên hệ thống</figcaption></figure></div><div class="ver ver-valid">${head('match')}<dl class="profile">${fields.filter(x=>x[1]).map(([k,v])=>`<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl><a class="btn btn-primary btn-sm" href="${esc(r.url)}">Xem và tải Giấy chứng nhận</a></div></div>`;
   }
 
-  async function compareWith(t, r, box) {
-    if(r.source==='workspace'){
+  async function compareWith(t,r,box,verified=null,exact=false){
+    if(r.source==='workspace'||r.url?.startsWith('/xac-minh-workspace/')){
       try{
-        const check=await (await fetch('/api/verify?qr='+encodeURIComponent(new URL(r.url,location.origin).href))).json();
-        if(check.info){workspacePanel(box,t,check.info,false);return;}
-        box.textContent=check.state==='invalid'?'Không tìm thấy giấy.':'Chưa xác nhận được trạng thái giấy. Vui lòng thử lại.';
-      }catch{box.textContent='Tạm thời chưa kiểm tra được giấy.';}
-      return;
+        const check=verified||await (await fetch('/api/verify?qr='+encodeURIComponent(new URL(r.url,location.origin).href))).json();
+        if(check.state==='revoked'){box.innerHTML=head('revoked');return;}
+        if(!check.info?.file){box.textContent='Chưa tải được bản gốc để so ảnh. Vui lòng thử lại.';return;}
+        r={...check.info,url:check.url};
+        if(exact){workspaceMatch(box,r);return;}
+      }catch{box.textContent='Tạm thời chưa kiểm tra được giấy.';return;}
     }
     // Tệp gốc của mã này đang gắn chung cho giấy khác (thường do dán nhầm link khi nhập liệu): so ảnh sẽ so nhầm giấy, nên dừng và báo.
     if (r.fileShared?.length) {
@@ -261,10 +262,11 @@
     let res;
     try { if (!window.FTSAlign) await load('/assets/align.js?v=' + VER); res = await window.FTSAlign.compareScan(t.src, t.W, t.H, orig, od.w, od.h); }
     catch (x) { console.error(x); res = { verdict: 'unsure', reason: 'Không so tự động được trên thiết bị này.' }; }
+    if(r.source==='workspace' && res.verdict==='match'){workspaceMatch(box,r);return;}
     const k = SV[res.verdict], reason = res.verdict === 'unsure' ? (res.reason || '') + ' Hãy chụp lại thẳng, đủ sáng, đủ cả tờ giấy, hoặc tự so hai ảnh dưới đây.' : k[3];
     const upImg = res.warped ? window.FTSAlign.marked(res.warped, res.W, res.H, res.regions) : slice(t.src, 0, 0, t.W, t.H, Math.min(1400, t.W));
     const orImg = res.warped ? window.FTSAlign.marked(res.origCanvas, res.W, res.H, res.regions) : canvasOf(od.w, od.h, g => g.drawImage(orig, 0, 0));
-    box.innerHTML = `<div class="ver ver-${k[0]} ck-res"><div class="ver-top"><div class="ver-ic">${k[1]}</div><div><h1>${esc(k[2])}</h1><p>${esc(reason)}</p></div></div><p>Bản gốc: ${esc(r.type)} cấp cho <b>${esc(r.name)}</b>${r.project ? ' – ' + esc(r.project) : ''}, mã <code>${esc(r.code)}</code>.</p><div class="ck-imgs ck-side"><figure id="ckSideUp"><figcaption>Giấy bạn tải lên${res.warped ? ' (đã tự căn thẳng)' : ''}</figcaption></figure><figure id="ckSideOrig"><figcaption>Bản gốc Fly To Sky đã lưu</figcaption></figure></div>${res.regions?.length ? `<h2 class="ck-h">Chỗ khác (phóng to)</h2>${res.regions.slice(0, 4).map((g, i) => `<div class="ck-diff"><figure data-z="${i}" data-s="up"><figcaption>Giấy bạn tải lên</figcaption></figure><figure data-z="${i}" data-s="orig"><figcaption>Bản gốc</figcaption></figure></div>`).join('')}` : ''}<div id="ckAi"></div><p class="fine">Giấy không có mã QR được so bằng cách căn ảnh chụp theo bản gốc rồi so từng vùng. Ảnh lóa, nhòe hoặc giấy nhăn có thể cho kết quả “chưa so chắc được”.</p><p><a class="btn btn-primary btn-sm" href="${esc(r.url)}">Mở trang xác thực</a></p></div>`;
+    box.innerHTML = `<div class="ver ver-${k[0]} ck-res"><div class="ver-top"><div class="ver-ic">${k[1]}</div><div><h1>${esc(k[2])}</h1><p>${esc(reason)}</p></div></div><p>Bản gốc: ${esc(r.type)} cấp cho <b>${esc(r.name)}</b>${r.project ? ' – ' + esc(r.project) : ''}, mã <code>${esc(r.code)}</code>.</p><div class="ck-imgs ck-side"><figure id="ckSideUp"><figcaption>Giấy bạn tải lên${res.warped ? ' (đã tự căn thẳng)' : ''}</figcaption></figure><figure id="ckSideOrig"><figcaption>Bản gốc Fly To Sky đã lưu</figcaption></figure></div>${res.regions?.length ? `<h2 class="ck-h">Chỗ khác (phóng to)</h2>${res.regions.slice(0, 4).map((g, i) => `<div class="ck-diff"><figure data-z="${i}" data-s="up"><figcaption>Giấy bạn tải lên</figcaption></figure><figure data-z="${i}" data-s="orig"><figcaption>Bản gốc</figcaption></figure></div>`).join('')}` : ''}<div id="ckAi"></div><p class="fine">Ảnh tải lên được so bằng cách căn ảnh chụp theo bản gốc rồi so từng vùng. Ảnh lóa, nhòe hoặc giấy nhăn có thể cho kết quả “chưa so chắc được”.</p><p><a class="btn btn-primary btn-sm" href="${esc(r.url)}">Mở trang xác thực</a></p></div>`;
     $('#ckSideUp').prepend(upImg); orImg.style.width = '100%'; $('#ckSideOrig').prepend(orImg);
     if (res.regions?.length) {
       const oc = canvasOf(res.W, res.H, g => g.drawImage(res.origCanvas, 0, 0, res.W, res.H)), pad = Math.round(res.W / 22);
@@ -305,8 +307,10 @@
       t = await readFile(f);
       if (!t.data) {
         const scanMatch = await scanReq;
+        if(scanMatch?.match?.url?.startsWith('/xac-minh-workspace/')){await compareWith(t,scanMatch.match,out,null,true);return;}
         if (scanMatch?.match) { out.innerHTML = pdfPanel(scanMatch); return; }
         const r = await pdfReq;
+        if(r?.match?.url?.startsWith('/xac-minh-workspace/')){await compareWith(t,r.match,out,null,true);if(r.signatures?.length)out.insertAdjacentHTML('beforeend',pdfPanel({...r,match:null}));return;}
         if (r && (r.signatures?.length || r.match)) { out.innerHTML = pdfPanel(r); return; }
         t.name = f.name;
         findOriginal(t);
@@ -318,8 +322,8 @@
       if(j.source==='workspace' && j.info){
         const bytes=await f.arrayBuffer(),digest=await crypto.subtle.digest('SHA-256',bytes);
         const hex=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
-        workspacePanel(out,t,j.info,true,j.info.documentHash===hex);
-        if(isPdf)await addPdf();
+        await compareWith(t,j.info,out,j,j.info.documentHash===hex);
+        if(isPdf){const pdf=await pdfReq;if(pdf?.signatures?.length)out.insertAdjacentHTML('beforeend',pdfPanel({...pdf,match:null}));}
         return;
       }
       if (['invalid', 'revoked', 'foreign'].includes(j.state)) {

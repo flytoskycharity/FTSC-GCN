@@ -24,7 +24,7 @@ export async function canonical(env, token) {
     if(e instanceof WorkspaceSourceError)throw e;
     throw new WorkspaceSourceError(controller.signal.aborted?'source_timeout':'source_unreachable','Không nhận được phản hồi xác minh.');
   } finally {clearTimeout(timer);}
-  return {source:'workspace',sourceLabel:'FTS Workspace',type:c.kind,code:c.number,name:c.name,project:c.title,
+  return {source:'workspace',sourceLabel:'FTS Workspace',type:c.kind,code:c.number,name:c.name,project:c.activity||c.title,org:c.org||'',decision:c.decision||'',file:['image/png','image/jpeg','image/webp','application/pdf'].includes(c.mime)?{mime:c.mime,url:'/api/workspace-file?token='+token}:null,
     documentHash:c.documentHash||'',date:c.date,amountText:c.reason,status:c.status==='issued'?'valid':'revoked',url:new URL('/xac-minh/'+token,origin).href,documents:[]};
 }
 

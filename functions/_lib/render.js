@@ -12,7 +12,7 @@ const KEEP = ['Giấy chứng nhận', 'Giấy xác nhận', 'Fly To Sky', 'Ký 
 const KEEP_RE = new RegExp('(' + [...KEEP].sort((a, b) => b.length - a.length).map(k => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')', 'g');
 export const kw = t => esc(t).replace(KEEP_RE, '<span class="nw">$1</span>');
 
-const V = '19';
+const V = '20';
 const ICON = {
   search: '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>',
   shield: '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3 4 6v6c0 5 3.4 8.3 8 9 4.6-.7 8-4 8-9V6l-8-3Z"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg>',
@@ -256,7 +256,7 @@ function fixForm(c) {
   return `<details class="fix" id="dieu-chinh"><summary>Thông tin trên giấy chưa đúng? Đề xuất điều chỉnh</summary><p class="fine">Điền thông tin đúng. Ban Tổ chức kiểm tra và duyệt; sau khi duyệt, giấy được cập nhật (giữ nguyên mã) và trang này ghi rõ thông tin đã điều chỉnh.</p><form id="fixForm" data-code="${esc(c.code)}" data-s="${esc(c.sig)}"><div class="f2"><label class="fl"><span>Họ tên đúng *</span><input name="name" value="${esc(c.name)}" required maxlength="160"></label><label class="fl"><span>Chức vụ, đơn vị (nếu có)</span><input name="org" value="${esc(c.org)}" maxlength="200"></label></div><div class="f2">${c.phone ? '<label class="fl"><span>4 số cuối điện thoại đã đăng ký *</span><input name="last4" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" required></label>' : ''}<label class="fl"><span>Số điện thoại hoặc email để liên hệ</span><input name="contact" maxlength="160"></label></div><label class="fl"><span>Nội dung cần điều chỉnh, lý do *</span><textarea name="reason" rows="3" maxlength="500" required placeholder="VD: Sai chính tả họ tên; số tiền đúng là 500.000đ…"></textarea></label><p class="err" hidden></p><button class="btn btn-primary btn-sm">Gửi đề xuất</button></form></details>`;
 }
 
-export function renderVerify(x, c, state, tpl) {
+export function renderVerify(x, c, state, tpl, workspace=null) {
   const { s } = x;
   const msgs = {
     valid: [(c?.doc_file || c?.gift === 'items' ? certLabel(c) : 'Giấy chứng nhận') + ' hợp lệ', 'Thông tin dưới đây khớp với dữ liệu gốc của Hệ thống từ thiện Fly To Sky.'],
@@ -264,11 +264,17 @@ export function renderVerify(x, c, state, tpl) {
     invalid: ['Không xác thực được', 'Không tìm thấy giấy với mã này, hoặc mã xác thực không đúng. Giấy có thể đã bị làm giả hoặc chỉnh sửa.'],
     revoked: ['Giấy chứng nhận đã bị thu hồi', 'Giấy này không còn hiệu lực.'],
   }[state];
-  const v = c && state !== 'invalid' ? certValues(s, c) : null;
+  const v = workspace ? {name:workspace.name,org:workspace.org,amount:workspace.amountText,project:workspace.project,date:workspace.date} : c && state !== 'invalid' ? certValues(s, c) : null;
   const ok = state === 'valid' || state === 'unsigned';
   const info = `<div class="ver ver-${state}"><div class="ver-top"><div class="ver-ic">${ok ? ICON.check : '!'}</div><div><h1>${esc(msgs[0])}</h1><p>${esc(msgs[1])}</p>${state === 'revoked' && c.revoke_reason ? `<p><b>Lý do:</b> ${esc(c.revoke_reason)}</p>` : ''}</div></div>${v ? `<dl class="profile"><div><dt>Mã giấy</dt><dd><b>${esc(c.code)}</b></dd></div>${state === 'valid' ? `<div><dt>Mã xác thực</dt><dd><code>${esc(c.sig)}</code></dd></div>` : ''}<div><dt>Họ tên</dt><dd>${esc(v.name)}${v.org ? '<br><span class="muted">' + esc(v.org) + '</span>' : ''}</dd></div><div><dt>Ghi nhận</dt><dd>${esc(v.amountFull || v.amount)}</dd></div><div><dt>Dự án, chương trình</dt><dd>${esc(v.project)}</dd></div><div><dt>Ngày cấp</dt><dd>${esc(v.date)}</dd></div>${v.phone ? `<div><dt>Số điện thoại</dt><dd>${esc(v.phone)}</dd></div>` : ''}<div><dt>Đơn vị cấp</dt><dd>${esc(s.site.owner)}</dd></div></dl>${histBlock(c)}` : ''}<p class="ver-more"><a href="/tra-cuu?tab=kiem-tra">Kiểm tra giấy khác</a> · <a href="/tra-cuu">Tra cứu</a></p></div>`;
   let fig = '';
-  if (state === 'valid' && c.doc_file) fig = docBlock(c);
+  if(state==='valid' && workspace){
+    const f=workspace.file;
+    if(f){
+      const pdf=f.mime==='application/pdf',url=esc(f.url),label=esc(workspace.type+' '+workspace.code);
+      fig=`<div class="cv-fig"><div class="cv-img${pdf?' doc-view':''}">${pdf?`<iframe src="${url}#view=FitH" title="${label}"></iframe>`:`<img id="certImg" src="${url}" alt="${label}">`}</div><div class="btns cv-btns">${pdf?'':`<button class="btn btn-primary btn-sm" id="dlPdf" data-file="${esc(c.code.replaceAll('/','-'))}" disabled>Tải PDF</button>`}<a class="btn btn-ghost btn-sm" href="${url}&amp;dl=1">Tải ${pdf?'PDF':'ảnh'} gốc</a></div></div>`;
+    }else fig='<div class="cv-fig card center">Chưa có tệp GCN để hiển thị.</div>';
+  } else if (state === 'valid' && c.doc_file) fig = docBlock(c);
   else if (ok && c.doc_file) fig = `<div class="cv-fig"><div class="card center"><p>Giấy có tệp gốc (${esc(docKindLabel(c))}). Để xem tệp, hãy mở bằng đường dẫn trong mã QR hoặc nhập thêm mã xác thực.</p></div></div>`;
   else if (state === 'valid' && tpl) {
     // Chỉ hiện ảnh giấy đã ghép sẵn thành một ảnh duy nhất (nền và chữ không tách rời).
@@ -280,7 +286,7 @@ export function renderVerify(x, c, state, tpl) {
   } else if (ok && c.file_url) {
     fig = `<div class="cv-fig"><div class="card center"><p>Bản giấy gốc được lưu tại kho tài liệu của Fly To Sky.</p><a class="btn btn-primary" href="${esc(c.file_url)}" target="_blank" rel="noopener">Xem Giấy chứng nhận ↗</a></div></div>`;
   }
-  const fix = state === 'valid' ? fixForm(c) : '';
+  const fix = state === 'valid' && !workspace ? fixForm(c) : '';
   const main = `<section class="sec bg-paper cert-main"><div class="wrap"><div class="${fig ? 'cv' : 'cv-one'}">${fig}${info}</div>${fix}</div></section>`;
   return page(x, { title: 'Xác thực Giấy chứng nhận | ' + s.site.owner, noindex: true }, 'page cert-page', main, (fig.includes('certImg') ? `<script src="/assets/cert.js?v=${V}" defer></script>` : '') + (fix ? `<script src="/assets/fix.js?v=${V}" defer></script>` : ''));
 }
