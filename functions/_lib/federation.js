@@ -2,7 +2,7 @@
 // Các hệ thống trả về cùng một định dạng (xem README, mục "Liên thông"), xác thực bằng khóa FEDERATION_KEY.
 import { clip } from './util.js';
 
-const PATHS = { khuyendoc: '/api/federation/lookup', workspace: '/api/public/federation-certificates' };
+const PATHS = { khuyendoc: '/api/federation/lookup', workspace: '/api/public/federation-certificates', tetchuyentay: '/api/federation/lookup/' };
 // Chỉ nhận địa chỉ https; FEDERATION_ALLOW_HTTP chỉ dùng khi chạy thử trên máy.
 const httpsUrl = (u, http) => (http ? /^https?:\/\/[^\s/]+/ : /^https:\/\/[^\s/]+/).test(String(u || '')) ? String(u).replace(/\/$/, '') : '';
 
@@ -44,12 +44,20 @@ async function ask(src, q, key, http) {
 }
 
 export async function searchRemote(env, settings, q) {
-  const key = env.FEDERATION_KEY || '', http = !!env.FEDERATION_ALLOW_HTTP;
+  const http = !!env.FEDERATION_ALLOW_HTTP;
+  const tctCode = /^TCT-[A-F0-9]{24}$/i.test(q);
   const list = Object.entries(settings.sources || {})
     .map(([k, v]) => ({ key: k, label: v.label || k, base: httpsUrl(v.url, http), enabled: v.enabled !== false }))
-    .filter(s => s.enabled && s.base && PATHS[s.key]);
-  if (!key || !list.length) return { results: [], status: [] };
-  const answers = await Promise.all(list.map(s => ask(s, q, key, http)));
+    .filter(s => s.enabled && s.base && PATHS[s.key])
+    .map(s => ({
+      ...s,
+      keyValue: s.key === 'tetchuyentay'
+        ? (tctCode && s.base === 'https://tetchuyentay.flytoskycharity.vn' ? (env.TETCHUYENTAY_FEDERATION_KEY || '') : '')
+        : (env.FEDERATION_KEY || ''),
+    }))
+    .filter(s => s.keyValue);
+  if (!list.length) return { results: [], status: [] };
+  const answers = await Promise.all(list.map(s => ask(s, q, s.keyValue, http)));
   return {
     results: answers.flatMap(a => a.results),
     status: list.map((s, i) => ({ source: s.key, label: s.label, ok: answers[i].ok, error: answers[i].error || '' })),

@@ -112,3 +112,7 @@ node tests/pdfsig.mjs                     # kiểm tra bộ đọc chữ ký s�
 Trong Cloudflare Pages, đặt secret `RESEND_API_KEY` và biến `CERT_EMAIL_FROM` (địa chỉ gửi thuộc tên miền đã xác minh trên Resend, chỉ nhập địa chỉ). Triển khai lại sau khi cập nhật cấu hình. Tên hiển thị của người gửi là Fly To Sky.
 
 Tại **Giấy chứng nhận**, chọn **Gửi email** ở một dòng hoặc đánh dấu nhiều giấy còn hiệu lực trên cùng trang. Kiểm tra từng địa chỉ, chỉnh tiêu đề và lời nhắn, chọn người nhận để xem trước rồi bấm gửi. Mỗi người nhận một thư riêng có nút và liên kết xác thực. Việc cấp hoặc sửa giấy không tự gửi thư.
+
+### Tết chuyền tay 2027
+
+Đặt `TETCHUYENTAY_FEDERATION_KEY` ở Cổng Giấy chứng nhận bằng giá trị `FEDERATION_KEY` của site Tết chuyền tay. Nguồn này chỉ được hỏi khi người nhận nhập mã tra cứu riêng của Tết chuyền tay. Giấy và trạng thái hiệu lực được đọc từ hồ sơ gốc tại thời điểm tra cứu.
