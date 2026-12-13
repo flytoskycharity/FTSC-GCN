@@ -45,14 +45,13 @@ async function ask(src, q, key, http) {
 
 export async function searchRemote(env, settings, q) {
   const http = !!env.FEDERATION_ALLOW_HTTP;
-  const tctCode = /^TCT-[A-F0-9]{24}$/i.test(q);
   const list = Object.entries(settings.sources || {})
     .map(([k, v]) => ({ key: k, label: v.label || k, base: httpsUrl(v.url, http), enabled: v.enabled !== false }))
     .filter(s => s.enabled && s.base && PATHS[s.key])
     .map(s => ({
       ...s,
       keyValue: s.key === 'tetchuyentay'
-        ? (tctCode && s.base === 'https://tetchuyentay.flytoskycharity.vn' ? (env.TETCHUYENTAY_FEDERATION_KEY || '') : '')
+        ? (s.base === 'https://tetchuyentay.flytoskycharity.vn' ? (env.TETCHUYENTAY_FEDERATION_KEY || '') : '')
         : (env.FEDERATION_KEY || ''),
     }))
     .filter(s => s.keyValue);

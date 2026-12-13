@@ -115,4 +115,4 @@ Tại **Giấy chứng nhận**, chọn **Gửi email** ở một dòng hoặc �
 
 ### Tết chuyền tay 2027
 
-Đặt `TETCHUYENTAY_FEDERATION_KEY` ở Cổng Giấy chứng nhận bằng giá trị `FEDERATION_KEY` của site Tết chuyền tay. Nguồn này chỉ được hỏi khi người nhận nhập mã tra cứu riêng của Tết chuyền tay. Giấy và trạng thái hiệu lực được đọc từ hồ sơ gốc tại thời điểm tra cứu.
+Đặt `TETCHUYENTAY_FEDERATION_KEY` ở Cổng Giấy chứng nhận bằng giá trị `FEDERATION_KEY` của site Tết chuyền tay. Mọi lượt tra cứu (mã giấy `TCT-2027-…`, số điện thoại, họ tên đầy đủ) đều hỏi thêm Tết chuyền tay; giấy và trạng thái hiệu lực được đọc từ hồ sơ gốc tại thời điểm tra cứu, số điện thoại luôn được che.
