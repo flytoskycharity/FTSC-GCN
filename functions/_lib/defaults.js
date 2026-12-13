@@ -108,5 +108,6 @@ export default {
   sources: {
     khuyendoc: { enabled: true, label: 'Tủ sách Bồ Câu Trắng', url: 'https://khuyendoc.flytoskycharity.vn' },
     workspace: { enabled: true, label: 'FTS Workspace', url: 'https://workspace.flytoskycharity.vn' },
+    tetchuyentay: { enabled: true, label: 'Tết chuyền tay', url: 'https://tetchuyentay.flytoskycharity.vn' },
   },
 };
