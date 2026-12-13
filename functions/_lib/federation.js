@@ -51,7 +51,7 @@ export async function searchRemote(env, settings, q) {
     .map(s => ({
       ...s,
       keyValue: s.key === 'tetchuyentay'
-        ? (s.base === 'https://tetchuyentay.flytoskycharity.vn' ? (env.TETCHUYENTAY_FEDERATION_KEY || '') : '')
+        ? (s.base === 'https://tetchuyentay.flytoskycharity.vn' ? (env.TETCHUYENTAY_FEDERATION_KEY || env.FEDERATION_KEY || '') : '')
         : (env.FEDERATION_KEY || ''),
     }))
     .filter(s => s.keyValue);
